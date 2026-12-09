@@ -3,11 +3,14 @@
 Run on the compute node where the server is running, from the hw3 directory.
 
 Problem 1 (all 164, greedy, one at a time):
-    python3 run_humaneval.py --temperature 0.0 --out samples.jsonl
+    python3 run_humaneval.py --temperature 0.0 --out results/p1/samples.jsonl
 
 Problem 2 (first 50 problems, n samples per problem):
-    python3 run_humaneval.py --subset 50 --temperature 0.0 --n 1 --out t0.0.jsonl
-    python3 run_humaneval.py --subset 50 --temperature 0.8 --n 5 --workers 16 --out t0.8.jsonl
+    python3 run_humaneval.py --subset 50 --temperature 0.0 --n 1 --out results/p2/t0.0.jsonl
+    python3 run_humaneval.py --subset 50 --temperature 0.8 --n 5 --workers 4 --out results/p2/t0.8.jsonl
+
+Each run writes <out> (samples), <out>_results.jsonl (harness verdicts) and
+<stem>_raw.jsonl (full responses; rerunning the same command resumes from it).
 
 Extraction method: take the first fenced code block in the response (```python or ```),
 discard everything else. The block is expected to be a full redefinition of the function,
@@ -90,21 +93,24 @@ def main():
                     help="use only the first N problems (Problem 2 uses 50)")
     ap.add_argument("--workers", type=int, default=1,
                     help="requests in flight at once (1 = one at a time)")
-    ap.add_argument("--out", default="samples.jsonl")
+    ap.add_argument("--out", default="results/p1/samples.jsonl")
     ap.add_argument("--raw", default=None,
-                    help="full responses, appended as we go (default: <out>_raw.jsonl, "
-                         "or responses_raw.jsonl for the default --out)")
+                    help="full responses, appended as we go (default: <stem>_raw.jsonl "
+                         "next to --out)")
     args = ap.parse_args()
 
+    out_dir = os.path.dirname(args.out)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     if args.raw is None:
-        args.raw = ("responses_raw.jsonl" if args.out == "samples.jsonl"
-                    else args.out.replace(".jsonl", "") + "_raw.jsonl")
+        stem = args.out[:-len(".jsonl")] if args.out.endswith(".jsonl") else args.out
+        args.raw = stem + "_raw.jsonl"
 
     problems = read_problems()
     problem_file = None
     if args.subset:
         problems = dict(list(problems.items())[:args.subset])
-        problem_file = f"subset{args.subset}.jsonl"
+        problem_file = os.path.join(out_dir, f"subset{args.subset}.jsonl")
         write_jsonl(problem_file, list(problems.values()))
 
     done = load_raw(args.raw)
