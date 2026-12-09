@@ -1,7 +1,13 @@
-"""HW3 Problem 1: HumanEval pass@1 against a local vLLM server via /v1/chat/completions.
+"""HW3 Problems 1-2: HumanEval pass@k against a local vLLM server via /v1/chat/completions.
 
-Run on the compute node where the server is running, from the hw3 directory:
+Run on the compute node where the server is running, from the hw3 directory.
+
+Problem 1 (all 164, greedy, one at a time):
     python3 run_humaneval.py --temperature 0.0 --out samples.jsonl
+
+Problem 2 (first 50 problems, n samples per problem):
+    python3 run_humaneval.py --subset 50 --temperature 0.0 --n 1 --out t0.0.jsonl
+    python3 run_humaneval.py --subset 50 --temperature 0.8 --n 5 --workers 16 --out t0.8.jsonl
 
 Extraction method: take the first fenced code block in the response (```python or ```),
 discard everything else. The block is expected to be a full redefinition of the function,
@@ -13,8 +19,11 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.request
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "human-eval"))
@@ -41,12 +50,13 @@ def build_messages(prompt):
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
 
 
-def query(messages, temperature, max_tokens):
+def query(messages, temperature, max_tokens, n):
     body = json.dumps({
         "model": MODEL,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
+        "n": n,
     }).encode()
     req = urllib.request.Request(URL, data=body, headers={"Content-Type": "application/json"})
     with OPENER.open(req, timeout=600) as resp:
@@ -58,59 +68,108 @@ def extract_code(text):
     return m.group(1) if m else text
 
 
+def load_raw(path):
+    """Previously finished tasks, so a crashed run can resume."""
+    done = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                r = json.loads(line)
+                if "responses" not in r:  # older single-response format
+                    r["responses"] = [r.pop("response")]
+                done[r["task_id"]] = r
+    return done
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--max-tokens", type=int, default=1024)
+    ap.add_argument("--n", type=int, default=1, help="samples per problem")
+    ap.add_argument("--subset", type=int, default=None,
+                    help="use only the first N problems (Problem 2 uses 50)")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="requests in flight at once (1 = one at a time)")
     ap.add_argument("--out", default="samples.jsonl")
-    ap.add_argument("--raw", default="responses_raw.jsonl",
-                    help="full responses, appended as we go so a crash can resume")
+    ap.add_argument("--raw", default=None,
+                    help="full responses, appended as we go (default: <out>_raw.jsonl, "
+                         "or responses_raw.jsonl for the default --out)")
     args = ap.parse_args()
 
-    problems = read_problems()
+    if args.raw is None:
+        args.raw = ("responses_raw.jsonl" if args.out == "samples.jsonl"
+                    else args.out.replace(".jsonl", "") + "_raw.jsonl")
 
-    # Resume: skip tasks already present in the raw log.
-    done = {}
-    if os.path.exists(args.raw):
-        with open(args.raw) as f:
-            for line in f:
-                r = json.loads(line)
-                done[r["task_id"]] = r
+    problems = read_problems()
+    problem_file = None
+    if args.subset:
+        problems = dict(list(problems.items())[:args.subset])
+        problem_file = f"subset{args.subset}.jsonl"
+        write_jsonl(problem_file, list(problems.values()))
+
+    done = load_raw(args.raw)
+    todo = [(tid, p) for tid, p in problems.items() if tid not in done]
+    for tid in done:
+        if tid in problems and len(done[tid]["responses"]) != args.n:
+            sys.exit(f"{args.raw} has {len(done[tid]['responses'])} samples for {tid}, "
+                     f"expected --n {args.n}; use a different --out/--raw")
+
+    lock = threading.Lock()
+    counter = [len(problems) - len(todo)]
+
+    def run_one(task_id, prob):
+        t0 = time.time()
+        resp = query(build_messages(prob["prompt"]), args.temperature, args.max_tokens, args.n)
+        dt = time.time() - t0
+        return {
+            "task_id": task_id,
+            "temperature": args.temperature,
+            "responses": [c["message"]["content"] for c in resp["choices"]],
+            "finish_reasons": [c.get("finish_reason") for c in resp["choices"]],
+            "usage": resp.get("usage"),
+            "seconds": dt,
+        }
 
     t_start = time.time()
-    with open(args.raw, "a") as raw_f:
-        for i, (task_id, prob) in enumerate(problems.items()):
-            if task_id in done:
-                continue
-            t0 = time.time()
-            resp = query(build_messages(prob["prompt"]), args.temperature, args.max_tokens)
-            dt = time.time() - t0
-            text = resp["choices"][0]["message"]["content"]
-            rec = {
-                "task_id": task_id,
-                "response": text,
-                "usage": resp.get("usage"),
-                "finish_reason": resp["choices"][0].get("finish_reason"),
-                "seconds": dt,
-            }
-            raw_f.write(json.dumps(rec) + "\n")
-            raw_f.flush()
-            done[task_id] = rec
-            toks = (rec["usage"] or {}).get("completion_tokens")
-            print(f"[{i + 1}/{len(problems)}] {task_id} {dt:.1f}s {toks} tok", flush=True)
+    with open(args.raw, "a") as raw_f, ThreadPoolExecutor(max_workers=args.workers) as ex:
+        futures = [ex.submit(run_one, tid, p) for tid, p in todo]
+        for fut in as_completed(futures):
+            rec = fut.result()
+            with lock:
+                raw_f.write(json.dumps(rec) + "\n")
+                raw_f.flush()
+                done[rec["task_id"]] = rec
+                counter[0] += 1
+                toks = (rec["usage"] or {}).get("completion_tokens")
+                print(f"[{counter[0]}/{len(problems)}] {rec['task_id']} "
+                      f"{rec['seconds']:.1f}s {toks} tok", flush=True)
 
     print(f"generation wall clock: {time.time() - t_start:.1f}s")
 
-    samples = []
+    samples, distinct = [], Counter()
     for task_id in problems:
-        code = extract_code(done[task_id]["response"])
-        # Prompt + "\n" + full redefinition at column 0.
-        samples.append({"task_id": task_id, "completion": "\n" + code})
+        codes = [extract_code(r) for r in done[task_id]["responses"]]
+        distinct[len(set(codes))] += 1
+        for code in codes:
+            # Prompt + "\n" + full redefinition at column 0.
+            samples.append({"task_id": task_id, "completion": "\n" + code})
     write_jsonl(args.out, samples)
     print(f"wrote {len(samples)} samples to {args.out}")
 
-    result = evaluate_functional_correctness(args.out, k=[1])
-    print(f"pass@1 = {result['pass@1']:.4f}  ({result})")
+    if args.n > 1:
+        mean = sum(k * v for k, v in distinct.items()) / len(problems)
+        hist = ", ".join(f"{k} distinct: {v}" for k, v in sorted(distinct.items()))
+        print(f"textually distinct completions per problem (of {args.n}): "
+              f"mean {mean:.2f}  [{hist}]")
+
+    ks = [k for k in (1, 5) if k <= args.n]
+    eval_kwargs = {"problem_file": problem_file} if problem_file else {}
+    result = evaluate_functional_correctness(args.out, k=ks, **eval_kwargs)
+    p1 = float(result["pass@1"])
+    se = (p1 * (1 - p1) / len(problems)) ** 0.5
+    summary = ", ".join(f"{k} = {float(v):.4f}" for k, v in result.items())
+    print(f"T={args.temperature} n={args.n} problems={len(problems)}: {summary}  "
+          f"(pass@1 SE ~ {se:.3f})")
 
 
 if __name__ == "__main__":
