@@ -1,0 +1,32 @@
+hyperparameters: input_bin=data/fineweb10B/fineweb_train_*.bin, input_val_bin=data/fineweb10B/fineweb_val_*.bin, num_experts=4, top_k=1, expert_hidden=3072, null_expert_bias=0.1, aux_loss_coeff=0.01, batch_size=32, device_batch_size=32, sequence_length=1024, num_iterations=10000, warmup_iters=0, warmdown_iters=2857, weight_decay=0.0, val_loss_every=125, val_tokens=1048576, save_every=-1, log_dir=logs/e4k1_b0.1, seed=0, use_compile=False
+/scratch/lin.xuel/moe_homework/.moe_venv/lib64/python3.9/site-packages/torch/cuda/__init__.py:283: UserWarning: 
+    Found GPU0 Tesla P100-PCIE-12GB which is of cuda capability 6.0.
+    Minimum and Maximum cuda capability supported by this version of PyTorch is
+    (7.0) - (12.0)
+    
+  warnings.warn(
+/scratch/lin.xuel/moe_homework/.moe_venv/lib64/python3.9/site-packages/torch/cuda/__init__.py:304: UserWarning: 
+    Please install PyTorch with a following CUDA
+    configurations:  12.6 following instructions at
+    https://pytorch.org/get-started/locally/
+    
+  warnings.warn(matched_cuda_warn.format(matched_arches))
+/scratch/lin.xuel/moe_homework/.moe_venv/lib64/python3.9/site-packages/torch/cuda/__init__.py:326: UserWarning: 
+Tesla P100-PCIE-12GB with CUDA capability sm_60 is not compatible with the current PyTorch installation.
+The current PyTorch install supports CUDA capabilities sm_70 sm_75 sm_80 sm_86 sm_90 sm_100 sm_120.
+If you want to use the Tesla P100-PCIE-12GB GPU with PyTorch, please check the instructions at https://pytorch.org/get-started/locally/
+
+  warnings.warn(
+using device: cuda:0
+train_accumulation_steps = 1
+Training DataLoader: total number of tokens: 400000000 across 4 files
+Validation DataLoader: total number of tokens: 100000000 across 1 files
+moe config: num_experts=4, top_k=1, expert_hidden=3072, null_expert_bias=0.1, total_params_non_embed=84946944, active_params_non_embed=28323840, embed_params=77266944
+Traceback (most recent call last):
+  File "/scratch/lin.xuel/moe_homework/train_gpt_moe.py", line 592, in <module>
+    val_expert_balance = torch.zeros(num_experts, device=device)
+torch.AcceleratorError: CUDA error: no kernel image is available for execution on the device
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
