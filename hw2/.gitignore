@@ -4,3 +4,4 @@ __pycache__/
 *.pt
 *.pth
 *.safetensors
+logs/e32k8/e03de852-464b-465e-ae48-d90ad45679dd/events.out.tfevents.1794339543.d1004
