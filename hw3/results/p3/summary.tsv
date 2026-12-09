@@ -1,0 +1,2 @@
+label	concurrency	distinct	max_tokens	temperature	rounds	median_tokens	median_req_otps	median_batch_otps
+c1	1	0	512	0.0	7	258	23.79	23.76
