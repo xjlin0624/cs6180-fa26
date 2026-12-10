@@ -1,0 +1,17 @@
+label	concurrency	distinct	max_tokens	temperature	rounds	median_tokens	median_req_otps	median_batch_otps
+base_c1	1	0	512	0.0	5	217	31.15	31.07
+base_c1_distinct	1	1	512	0.0	5	165	28.76	28.71
+base_c4_distinct	4	1	512	0.0	5	109.5	9.17	25.40
+base_c16_distinct	16	1	512	0.0	5	130	3.115	34.91
+ngram_c1	1	0	512	0.0	5	217	31.11	31.07
+ngram_c1_distinct	1	1	512	0.0	5	165	28.69	28.64
+ngram_c4_distinct	4	1	512	0.0	5	109.5	9.325	25.66
+ngram_c16_distinct	16	1	512	0.0	5	130	3.04	34.37
+base_norep_c1	1	0	512	0.0	5	220	31.02	30.96
+base_norep_c1_distinct	1	1	512	0.0	5	165	30.08	30.03
+base_norep_c4_distinct	4	1	512	0.0	5	115	9.18	28.58
+base_norep_c16_distinct	16	1	512	0.0	5	130	3.13	32.57
+ngram_norep_c1	1	0	512	0.0	5	220	27.45	27.41
+ngram_norep_c1_distinct	1	1	512	0.0	5	165	32.69	32.63
+ngram_norep_c4_distinct	4	1	512	0.0	5	115	13.63	37.10
+ngram_norep_c16_distinct	16	1	512	0.0	5	130	2.31	27.80
