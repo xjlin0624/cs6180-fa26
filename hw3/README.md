@@ -9,6 +9,11 @@ run_humaneval.py     query the server via /v1/chat/completions, extract code, sc
 human-eval/          openai/human-eval harness, vendored (exec call in human_eval/execution.py enabled)
 results/p1/          Problem 1: all 164 problems, T=0.0
 results/p2/          Problem 2: first 50 problems (subset50.jsonl), T in {0.0, 0.2, 0.5, 0.8}
+results/p3/          Problem 3: single-request OTPS (bench_otps.sh)
+results/p4/          Problem 4: OTPS vs concurrency, plain and distinct prompts
+results/p5/          Problem 5: baseline vs n-gram speculative decoding (p5_sequence.sh), with serve and GPU logs
+bench_otps.sh        curl OTPS benchmark (concurrency, warm-up, medians)
+p5_sequence.sh       fixed P5 benchmark sequence against the running server
 ```
 
 Each run writes three files:
