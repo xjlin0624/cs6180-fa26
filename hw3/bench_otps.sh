@@ -78,6 +78,7 @@ for ((r = 1 - WARMUP; r <= ROUNDS; r++)); do
 
   sum=0
   for ((i = 0; i < CONC; i++)); do
+    [ -f "$TMP/resp$i.json" ] || { echo "no response from $URL; is vllm serve up on this node?"; exit 1; }
     tok=$(grep -oE '"completion_tokens": *[0-9]+' "$TMP/resp$i.json" | grep -oE '[0-9]+$' || true)
     [ -n "$tok" ] || { echo "request failed:"; cat "$TMP/resp$i.json"; exit 1; }
     t=$(cat "$TMP/time$i")
