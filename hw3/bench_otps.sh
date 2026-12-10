@@ -21,17 +21,20 @@
 #          the palindrome prompt (identical requests route identically through the MoE)
 #   -o DIR output directory (default results/p3)
 #   -l STR label for this run (default c<N>[_distinct])
+#   -e JSON extra request fields merged into each body, e.g. '{"repetition_penalty": 1.0}'
 set -euo pipefail
 
 URL=${URL:-http://localhost:8000/v1/chat/completions}
 MODEL=Qwen/Qwen1.5-MoE-A2.7B-Chat
 CONC=1; ROUNDS=7; WARMUP=1; MAX_TOKENS=512; TEMP=0.0; DISTINCT=0; OUTDIR=results/p3; LABEL=
+EXTRA='{}'
 
-while getopts "c:r:w:m:t:do:l:" opt; do
+while getopts "c:r:w:m:t:do:l:e:" opt; do
   case $opt in
     c) CONC=$OPTARG ;; r) ROUNDS=$OPTARG ;; w) WARMUP=$OPTARG ;; m) MAX_TOKENS=$OPTARG ;;
     t) TEMP=$OPTARG ;; d) DISTINCT=1 ;; o) OUTDIR=$OPTARG ;; l) LABEL=$OPTARG ;;
-    *) sed -n '2,25p' "$0"; exit 1 ;;
+    e) EXTRA=$OPTARG ;;
+    *) sed -n '2,26p' "$0"; exit 1 ;;
   esac
 done
 [ -n "$LABEL" ] || { LABEL=c$CONC; [ $DISTINCT = 1 ] && LABEL=${LABEL}_distinct; }
@@ -41,9 +44,9 @@ mkdir -p "$OUTDIR"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 # Request bodies: built once with python so the JSON escaping is right.
-python3 - "$TMP" "$CONC" "$DISTINCT" "$MODEL" "$TEMP" "$MAX_TOKENS" "$HERE" <<'EOF'
+python3 - "$TMP" "$CONC" "$DISTINCT" "$MODEL" "$TEMP" "$MAX_TOKENS" "$HERE" "$EXTRA" <<'EOF'
 import json, sys
-tmp, conc, distinct, model, temp, max_tokens, here = sys.argv[1:]
+tmp, conc, distinct, model, temp, max_tokens, here, extra = sys.argv[1:]
 system = {"role": "system", "content": "You are a precise coding assistant."}
 if distinct == "1":
     sys.path.insert(0, here)
@@ -55,8 +58,10 @@ else:
     msgs = [[system, user]] * int(conc)
 for i, m in enumerate(msgs):
     with open(f"{tmp}/body{i}.json", "w") as f:
-        json.dump({"model": model, "messages": m, "temperature": float(temp),
-                   "max_tokens": int(max_tokens)}, f)
+        body = {"model": model, "messages": m, "temperature": float(temp),
+                "max_tokens": int(max_tokens)}
+        body.update(json.loads(extra))
+        json.dump(body, f)
 EOF
 
 if [[ $(date +%N) =~ ^[0-9]+$ ]]; then now() { date +%s.%N; }  # GNU date (cluster)
