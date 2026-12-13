@@ -14,6 +14,7 @@ results/p4/          Problem 4: OTPS vs concurrency, plain and distinct prompts
 results/p5/          Problem 5: baseline vs n-gram speculative decoding (p5_sequence.sh), with serve and GPU logs
 bench_otps.sh        curl OTPS benchmark (concurrency, warm-up, medians)
 p5_sequence.sh       fixed P5 benchmark sequence against the running server
+plot.py, plots/      P2 pass@k vs temperature and P4 OTPS vs concurrency plots
 ```
 
 Each run writes three files:
